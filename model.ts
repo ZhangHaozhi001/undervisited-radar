@@ -239,20 +239,27 @@ export function breakoutChance(f: Feat, drift: number, params: Params, seed: num
     rSd = Math.sqrt(f.se * f.se + params.sigmaR0 * params.sigmaR0);
   }
 
+  // Per-call constant growth factors (the same Math.exp values the
+  // loops below used to recompute every day; hoisting them changes
+  // no result, only the time the simulation takes).
+  const expTake = Math.exp(params.takeRate);
+  const expFade = Math.exp(-params.fadeRate);
+
   // Cheap impossibility check: even a lucky run at the top of the
   // growth range, or a takeoff on day 2, cannot reach 100,000.
   {
     const rHi = Math.min(rMean + 3 * rSd, 0.36);
+    const expRHi = Math.exp(rHi);
     let lv = f.level * Math.exp(3 * params.levelNoise);
     let bound = 0;
     for (let t = 1; t <= 30; t++) {
-      lv *= Math.exp(rHi);
+      lv *= expRHi;
       bound += lv;
     }
     let lv2 = f.level * Math.exp(3 * params.levelNoise);
     let bound2 = 0;
     for (let t = 1; t <= 30; t++) {
-      if (t >= 2) lv2 *= Math.exp(params.takeRate);
+      if (t >= 2) lv2 *= expTake;
       bound2 += lv2;
     }
     if (f.visits + Math.max(bound, bound2) * 1.3 < 100000) {
@@ -270,9 +277,10 @@ export function breakoutChance(f: Feat, drift: number, params: Params, seed: num
     if (rng() < growW) {
       const r = rMean + rSd * gauss();
       const dur = Math.exp(Math.log(durMed) + params.durSigma * gauss());
+      const expR = Math.exp(r);
       let level = startLevel;
       for (let t = 1; t <= 30; t++) {
-        if (t <= dur) level *= Math.exp(r);
+        if (t <= dur) level *= expR;
         sum += level * Math.exp(params.dayNoise * gauss());
       }
     } else {
@@ -282,8 +290,8 @@ export function breakoutChance(f: Feat, drift: number, params: Params, seed: num
       const takeDay = 2 + Math.floor(rng() * 15);
       let level = startLevel;
       for (let t = 1; t <= 30; t++) {
-        if (takeoff && t >= takeDay) level *= Math.exp(params.takeRate);
-        else level *= Math.exp(-params.fadeRate);
+        if (takeoff && t >= takeDay) level *= expTake;
+        else level *= expFade;
         sum += level * Math.exp(params.dayNoise * gauss());
       }
     }
